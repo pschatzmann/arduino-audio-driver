@@ -50,9 +50,11 @@ class AudioBoard {
   }
 
   bool end(void) {
+    // Codec deinitialization can still need the board's control bus.
+    const bool stopped = p_driver->end();
     p_pins->end();
     is_active = false;
-    return p_driver->end();
+    return stopped;
   }
   bool setMute(bool enable) { return p_driver->setMute(enable); }
   bool setMute(bool enable, int line) {
