@@ -436,6 +436,7 @@ class ES8388 {
                      0x02);  // ADCFsMode,singel SPEED,RATIO=256
     // ALC for Microphone
     res |= setAdcDacVolume(CODEC_MODE_ENCODE, 0, 0);  // 0db
+    res |= setDigitalMute(ES8388_ADCCONTROL7, false);
     res |= writeReg(ES8388_ADCPOWER,
                      0x09);  // Power on ADC, Enable LIN&RIN, Power off
                              // MICBIAS, set int1lp to low power mode
@@ -447,8 +448,13 @@ class ES8388 {
   /// @brief Deinitialize ES8388 codec chip
   error_t deinit(void) {
     AD_TRACED();
-    int res = 0;
-    res = writeReg(ES8388_CHIPPOWER, 0xFF);  // reset and stop es8388
+    // Everest ES8388 User Guide, section 10.5: mute before powering down.
+    error_t res = setDigitalMute(ES8388_ADCCONTROL7, true);
+    res |= setDigitalMute(ES8388_DACCONTROL3, true);
+    res |= writeReg(ES8388_CHIPPOWER, 0xF3);  // Power down DEM and state machines
+    res |= writeReg(ES8388_ADCPOWER, 0xFC);   // Power down both ADCs, inputs and bias
+    res |= writeReg(ES8388_DACPOWER, 0xC0);   // Power down both DACs and disable outputs
+    res |= writeReg(ES8388_CONTROL2, 0x5C);   // Power down analog circuitry and bias generator
 #ifdef CONFIG_ESP_LYRAT_V4_3_BOARD
     headphone_detect_deinit();
 #endif
@@ -709,6 +715,15 @@ class ES8388 {
   }
 
  protected:
+  error_t setDigitalMute(uint8_t address, bool mute) {
+    constexpr uint8_t muteBit = 0x04;
+    uint8_t value = 0;
+    const error_t result = readReg(address, &value);
+    if (result != RESULT_OK) return result;
+
+    return writeReg(address, mute ? (value | muteBit) : (value & ~muteBit));
+  }
+
   i2c_bus_handle_t i2c_handle = nullptr;
   int i2c_addr = ES8388_ADDR;
   int dac_power = 0x3c;
